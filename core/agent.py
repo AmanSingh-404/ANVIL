@@ -15,6 +15,7 @@ from registry.vector_store import query_relevant_lessons
 from registry.registry import record_tool_outcome
 from registry.registry import needs_reforge
 from forge.tool_forge import reforge_tool
+from sandbox.tool_runner import run_tool
 
 MAX_ITERATIONS = 5
 
@@ -124,15 +125,7 @@ def run_agent(user_request: str, session: Session, approval_fn=None, trace: list
                     print(f"  → '{tool_name}' is auto-approved, skipping prompt.")
 
                 print(f"  → Calling forged tool {tool_name} with {arguments}")
-                try:
-                    namespace = {}
-                    exec_globals = {"Tool": __import__("core.tool_base", fromlist=["Tool"]).Tool}
-                    exec(stored_tool["code"], exec_globals, namespace)
-                    tool_class = namespace[stored_tool["class_name"]]
-                    instance = tool_class()
-                    result = instance.run(**arguments)
-                except Exception as e:
-                    result = {"success": False, "error": f"Forged tool crashed: {str(e)}"}
+                result = run_tool(stored_tool["code"], stored_tool["class_name"], arguments)
 
                 record_tool_outcome(tool_name, succeeded=result.get("success", False))
                 if result.get("success"):

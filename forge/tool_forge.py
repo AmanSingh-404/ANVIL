@@ -3,6 +3,7 @@ import json
 from groq import Groq
 from dotenv import load_dotenv
 import re
+import ast
 from sandbox.executor import run_in_sandbox
 from .forge_log import log_forge_attempt
 from registry.registry import add_tool
@@ -204,7 +205,11 @@ def forge_tool(task_description: str, reason: str, max_attempts: int = 2, auto_r
                 )
                 continue  # retry with this feedback, same as a test failure
 
-            tool_name, description, input_schema, risk_tier = _extract_tool_metadata(generated_code, class_name)
+            try:
+                tool_name, description, input_schema, risk_tier = _extract_tool_metadata(generated_code, class_name)
+            except (SyntaxError, ValueError) as e:
+                last_error = f"Invalid tool metadata: {e}"
+                continue
 
             if auto_register:
                 add_tool(
@@ -249,20 +254,25 @@ def forge_tool(task_description: str, reason: str, max_attempts: int = 2, auto_r
     return final_result
 
 def _extract_tool_metadata(tool_code: str, class_name: str):
-    """
-    Actually imports the generated code in-process to read its class
-    attributes cleanly, rather than regex-parsing them out of source text.
-    Safe here because this code has ALREADY passed sandbox testing —
-    we only do this AFTER validation, never before.
-    """
-    namespace = {}
-    exec_globals = {"Tool": __import__("core.tool_base", fromlist=["Tool"]).Tool}
-    exec(tool_code, exec_globals, namespace)
-    tool_class = namespace[class_name]
-    risk_tier = getattr(tool_class, "risk_tier", "side_effecting")  # fail-safe default
+    """Reads class attributes from the source. Never runs the generated code."""
+    wanted = ("name", "description", "input_schema", "risk_tier")
+    attrs = {}
+    for node in ast.parse(tool_code).body:
+        if isinstance(node, ast.ClassDef) and node.name == class_name:
+            for item in node.body:
+                if isinstance(item, ast.Assign):
+                    for target in item.targets:
+                        if isinstance(target, ast.Name) and target.id in wanted:
+                            attrs[target.id] = ast.literal_eval(item.value)
+
+    missing = [k for k in ("name", "description", "input_schema") if k not in attrs]
+    if missing:
+        raise ValueError(f"Missing class attributes: {missing}")
+
+    risk_tier = attrs.get("risk_tier")
     if risk_tier not in ("read_only", "side_effecting"):
-        risk_tier = "side_effecting"  # guard against a malformed/unexpected value
-    return tool_class.name, tool_class.description, tool_class.input_schema, risk_tier
+        risk_tier = "side_effecting"
+    return attrs["name"], attrs["description"], attrs["input_schema"], risk_tier
 
 def _extract_class_name(tool_code: str) -> str:
     match = re.search(r"class\s+(\w+)\s*\(\s*Tool\s*\)", tool_code)

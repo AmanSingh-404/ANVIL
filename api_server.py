@@ -11,8 +11,7 @@ from core.session import Session
 from core.approval import request_approval_web, get_pending_approval, resolve_pending_approval
 from registry.registry import list_tools
 from registry.db import init_db
-from registry.migrate_add_risk_tier import migrate as migrate_risk_tier
-from registry.migrate_add_approval_tracking import migrate as migrate_approval_tracking
+
 
 app = Flask(__name__)
 if os.getenv("ANVIL_ENV") == "production":
@@ -160,8 +159,6 @@ def cost_summary():
 if __name__ == "__main__":
     # Make sure the schema exists and is current on every startup
     init_db()
-    migrate_risk_tier()
-    migrate_approval_tracking()
 
     port = int(os.getenv("PORT", 5000))
     if os.getenv("ANVIL_ENV", "production") == "production":

@@ -46,24 +46,24 @@ def deprecate_tool(name: str):
 def record_tool_outcome(name: str, succeeded: bool):
     conn = get_connection()
     if succeeded:
-        conn.execute("UPDATE tools SET success_count = success_count + 1 WHERE name = ?", (name,))
+        conn.execute("UPDATE tools SET success_count = success_count + 1 WHERE name = ? AND status = 'approved'", (name,))
     else:
-        conn.execute("UPDATE tools SET failure_count = failure_count + 1 WHERE name = ?", (name,))
+        conn.execute("UPDATE tools SET failure_count = failure_count + 1 WHERE name = ? AND status = 'approved'", (name,))
     conn.commit()
     conn.close()
 
 def increment_approval_count(name: str) -> int:
     conn = get_connection()
-    conn.execute("UPDATE tools SET approval_count = approval_count + 1 WHERE name = ?", (name,))
+    conn.execute("UPDATE tools SET approval_count = approval_count + 1 WHERE name = ? AND status = 'approved'", (name,))
     conn.commit()
-    row = conn.execute("SELECT approval_count FROM tools WHERE name = ?", (name,)).fetchone()
+    row = conn.execute("SELECT approval_count FROM tools WHERE name = ? AND status = 'approved'", (name,)).fetchone()
     conn.close()
     return row["approval_count"] if row else 0
 
 
 def mark_auto_approved(name: str):
     conn = get_connection()
-    conn.execute("UPDATE tools SET auto_approved = 1 WHERE name = ?", (name,))
+    conn.execute("UPDATE tools SET auto_approved = 1 WHERE name = ? AND status = 'approved'", (name,))
     conn.commit()
     conn.close()
 

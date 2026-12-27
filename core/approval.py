@@ -1,4 +1,5 @@
 import threading
+import os
 
 GRADUATION_THRESHOLD = 3
 
@@ -45,8 +46,8 @@ def request_approval_web(session_id: str):
             "active": True, "tool_name": tool_name, "arguments": arguments,
             "description": description, "event": event, "decision": None,
         }
-        event.wait()
-        decision = _pending_by_session[session_id]["decision"]
+        event.wait(timeout=int(os.getenv("ANVIL_APPROVAL_TIMEOUT", "120")))
+        decision = bool(_pending_by_session[session_id]["decision"])
         _pending_by_session[session_id]["active"] = False
         return decision
     return _approve

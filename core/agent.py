@@ -118,7 +118,7 @@ def run_agent(user_request: str, session: Session, approval_fn=None, trace: list
 
                     log_approval_event(tool_name, arguments, "approved")
                     new_count = increment_approval_count(tool_name)
-                    if offer_graduation(tool_name, new_count):
+                    if approval_fn is request_approval_cli and offer_graduation(tool_name, new_count):
                         mark_auto_approved(tool_name)
                         print(f"  → '{tool_name}' will now auto-approve going forward.")
                 elif stored_tool["risk_tier"] == "side_effecting" and stored_tool["auto_approved"]:

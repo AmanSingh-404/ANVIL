@@ -1,7 +1,9 @@
-import os
+from pathlib import Path
+
 from core.tool_base import Tool
 
-SCRATCH_DIR = os.path.abspath("scratch")
+SCRATCH_DIR = Path("scratch").resolve()
+MAX_CHARS = 10_000
 
 
 class ReadFileTool(Tool):
@@ -12,18 +14,13 @@ class ReadFileTool(Tool):
     }
 
     def run(self, **kwargs) -> dict:
-        filename = kwargs.get("filename", "")
-        target_path = os.path.abspath(os.path.join(SCRATCH_DIR, filename))
-
-        # Prevent path traversal outside scratch/ (e.g. "../../secrets.txt")
-        if not target_path.startswith(SCRATCH_DIR):
-            return {"success": False, "error": "Access outside scratch directory is not allowed."}
-
-        if not os.path.exists(target_path):
-            return {"success": False, "error": f"File not found: {filename}"}
-
         try:
-            with open(target_path, "r", encoding="utf-8") as f:
-                return {"success": True, "output": f.read()}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
+            target = (SCRATCH_DIR / kwargs.get("filename", "")).resolve()
+            if not target.is_relative_to(SCRATCH_DIR):
+                return {"success": False, "error": "Access outside scratch directory is not allowed."}
+            if not target.is_file():
+                return {"success": False, "error": "File not found."}
+            with open(target, "r", encoding="utf-8") as f:
+                return {"success": True, "output": f.read(MAX_CHARS)}
+        except Exception:
+            return {"success": False, "error": "Could not read that file."}

@@ -1,99 +1,92 @@
-import chromadb
-from sentence_transformers import SentenceTransformer
 import os
 
-_model = None
+import psycopg
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
+
+load_dotenv()
+
+MAX_LESSONS = 200
+DIMENSIONS = 768
+
 _client = None
-_collection = None
+_ready = False
 
 
-def _get_model():
-    global _model
-    if _model is None:
-        _model = SentenceTransformer("all-MiniLM-L6-v2")
-    return _model
+def embed_text(text: str) -> list:
+    global _client
+    if _client is None:
+        _client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    result = _client.models.embed_content(
+        model="gemini-embedding-001",
+        contents=text,
+        config=types.EmbedContentConfig(output_dimensionality=DIMENSIONS),
+    )
+    return result.embeddings[0].values
 
 
-_lessons_collection = None
+def _connect():
+    global _ready
+    conn = psycopg.connect(os.environ["DATABASE_URL"])
+    if not _ready:
+        conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        conn.execute(f"""
+            CREATE TABLE IF NOT EXISTS embeddings (
+                kind TEXT NOT NULL,
+                id TEXT NOT NULL,
+                content TEXT NOT NULL,
+                embedding vector({DIMENSIONS}) NOT NULL,
+                PRIMARY KEY (kind, id)
+            )
+        """)
+        conn.commit()
+        _ready = True
+    return conn
 
 
-def _get_collection():
-    global _client, _collection
-    if _collection is None:
-        _client = chromadb.PersistentClient(path=os.path.join(os.getenv("ANVIL_DATA_DIR", "registry"), "chroma_store"))
-        _collection = _client.get_or_create_collection(name="tools")
-    return _collection
+def _upsert(kind: str, item_id: str, content: str):
+    vector = str(list(embed_text(content)))
+    with _connect() as conn:
+        conn.execute("""
+            INSERT INTO embeddings (kind, id, content, embedding)
+            VALUES (%s, %s, %s, %s::vector)
+            ON CONFLICT (kind, id)
+            DO UPDATE SET content = EXCLUDED.content, embedding = EXCLUDED.embedding
+        """, (kind, item_id, content, vector))
 
 
-def _get_lessons_collection():
-    global _client, _lessons_collection
-    if _lessons_collection is None:
-        if _client is None:
-            _client = chromadb.PersistentClient(path="registry/chroma_store")
-        _lessons_collection = _client.get_or_create_collection(name="lessons")
-    return _lessons_collection
+def _search(kind: str, text: str, top_k: int) -> list:
+    vector = str(list(embed_text(text)))
+    with _connect() as conn:
+        return conn.execute("""
+            SELECT id, content FROM embeddings
+            WHERE kind = %s
+            ORDER BY embedding <=> %s::vector
+            LIMIT %s
+        """, (kind, vector, top_k)).fetchall()
 
 
 def store_lesson(lesson_id: str, lesson_text: str):
-    collection = _get_lessons_collection()
-    embedding = embed_text(lesson_text)
-    collection.upsert(
-        ids=[lesson_id],
-        embeddings=[embedding],
-        documents=[lesson_text],
-    )
+    _upsert("lesson", lesson_id, lesson_text)
 
 
 def query_relevant_lessons(task_description: str, top_k: int = 3) -> list:
-    collection = _get_lessons_collection()
-    if collection.count() == 0:
+    try:
+        return [content for _, content in _search("lesson", task_description, top_k)]
+    except Exception as e:
+        print(f"Warning: lesson lookup failed: {type(e).__name__}")
         return []
-
-    query_embedding = embed_text(task_description)
-    results = collection.query(
-        query_embeddings=[query_embedding],
-        n_results=min(top_k, collection.count()),
-    )
-    return results["documents"][0] if results["documents"] else []
-
-MAX_LESSONS = 200
 
 
 def lesson_count() -> int:
-    collection = _get_lessons_collection()
-    return collection.count()
-
-def embed_text(text: str) -> list:
-    model = _get_model()
-    return model.encode(text).tolist()
+    with _connect() as conn:
+        return conn.execute("SELECT COUNT(*) FROM embeddings WHERE kind = 'lesson'").fetchone()[0]
 
 
 def upsert_tool_embedding(tool_name: str, description: str):
-    """
-    Adds or updates a tool's embedding in the vector store,
-    keyed by tool name so re-forging the same tool overwrites cleanly.
-    """
-    collection = _get_collection()
-    embedding = embed_text(description)
-    collection.upsert(
-        ids=[tool_name],
-        embeddings=[embedding],
-        documents=[description],
-    )
+    _upsert("tool", tool_name, description)
 
 
 def query_relevant_tools(task_description: str, top_k: int = 5) -> list:
-    """
-    Returns the names of the top_k most semantically relevant tools
-    for a given task description.
-    """
-    collection = _get_collection()
-    if collection.count() == 0:
-        return []
-
-    query_embedding = embed_text(task_description)
-    results = collection.query(
-        query_embeddings=[query_embedding],
-        n_results=min(top_k, collection.count()),
-    )
-    return results["ids"][0] if results["ids"] else []
+    return [name for name, _ in _search("tool", task_description, top_k)]

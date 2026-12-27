@@ -1,30 +1,32 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from core.agent import run_agent
-from core.session import Session
-from registry.registry import list_tools
-from core.approval import request_approval_web, get_pending_approval, resolve_pending_approval
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
-import os
+from werkzeug.middleware.proxy_fix import ProxyFix
 from groq import RateLimitError
+import os
+
+from core.agent import run_agent
+from core.session import Session
+from core.approval import request_approval_web, get_pending_approval, resolve_pending_approval
+from registry.registry import list_tools
 from registry.db import init_db
 from registry.migrate_add_risk_tier import migrate as migrate_risk_tier
 from registry.migrate_add_approval_tracking import migrate as migrate_approval_tracking
-task_history = []  # every completed task's request + response + full trace, for the replay view
 
 app = Flask(__name__)
+if os.getenv("ANVIL_ENV") == "production":
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
+
 ALLOWED_ORIGINS = [
     "http://localhost:3000",  # local dev
-    os.getenv("ANVIL_FRONTEND_URL", ""),  # production frontend, set once deployed
+    os.getenv("ANVIL_FRONTEND_URL", ""),  # production frontend
 ]
 CORS(app, origins=[o for o in ALLOWED_ORIGINS if o])
 
-import uuid
-
-# Per-session state, keyed by a client-generated session ID (sent as X-Session-Id header).
-sessions = {}         # session_id -> Session
-session_histories = {}  # session_id -> task_history list
+# In-memory, per-session state (lost on restart)
+sessions = {}
+session_histories = {}
 
 
 def get_or_create_session(session_id: str):
@@ -34,23 +36,20 @@ def get_or_create_session(session_id: str):
     return sessions[session_id], session_histories[session_id]
 
 
-def get_session_id():
-    # Rate-limit per session, not per IP — multiple legitimate users could
-    # share an IP (same office/college network), but each has their own session.
-    return request.headers.get("X-Session-Id", get_remote_address())
-
+# Limits follow the visitor's IP, which a client can't pick like a session ID
 limiter = Limiter(
     app=app,
-    key_func=get_session_id,
-    default_limits=["60 per hour"],  # generous overall ceiling
-    storage_uri="memory://",  # fine for a single-process demo deployment
+    key_func=get_remote_address,
+    default_limits=["60 per hour"],
+    storage_uri="memory://",
 )
 
 
 @app.route("/api/chat", methods=["POST"])
-@limiter.limit("15 per minute")
+@limiter.limit("10 per minute;60 per hour")
+@limiter.shared_limit("300 per day", scope="llm", key_func=lambda: "everyone")
 def chat():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     user_message = data.get("message", "")
     session_id = request.headers.get("X-Session-Id")
 
@@ -66,22 +65,25 @@ def chat():
         response = run_agent(user_message, user_session, approval_fn=request_approval_web(session_id), trace=trace)
     except RateLimitError:
         return jsonify({"error": "ANVIL's LLM provider is temporarily rate-limited. Please try again in a few minutes."}), 503
-    except Exception as e:
-        return jsonify({"error": f"Unexpected error: {str(e)}"}), 500
+    except Exception:
+        app.logger.exception("Chat request failed")
+        return jsonify({"error": "Something went wrong. Please try again."}), 500
 
+    user_session.add_turn("user", user_message)
+    user_session.add_turn("agent", response)
     history.append({"request": user_message, "response": response, "trace": trace})
     return jsonify({"response": response, "trace": trace})
 
 
 @app.route("/api/health", methods=["GET"])
+@limiter.exempt
 def health():
     return jsonify({"status": "ok"})
 
+
 @app.route("/api/tools", methods=["GET"])
 def get_tools():
-    tools = list_tools()
-    # Strip the raw code out of the list view — keep the payload light,
-    # the dashboard doesn't need full source for the summary table.
+    # Leave raw code out of the list view
     summary = [
         {
             "name": t["name"],
@@ -93,28 +95,28 @@ def get_tools():
             "auto_approved": bool(t["auto_approved"]),
             "created_at": t["created_at"],
         }
-        for t in tools
+        for t in list_tools()
     ]
     return jsonify({"tools": summary})
 
+
 @app.route("/api/approval/pending", methods=["GET"])
+@limiter.exempt
 def approval_pending():
     session_id = request.headers.get("X-Session-Id")
     if not session_id:
         return jsonify({"error": "Missing X-Session-Id header"}), 400
-    pending = get_pending_approval(session_id)
-    return jsonify({"pending": pending})
+    return jsonify({"pending": get_pending_approval(session_id)})
 
 
 @app.route("/api/approval/resolve", methods=["POST"])
 def approval_resolve():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     session_id = request.headers.get("X-Session-Id")
     if not session_id:
         return jsonify({"error": "Missing X-Session-Id header"}), 400
-    decision = bool(data.get("approved", False))
-    resolved = resolve_pending_approval(session_id, decision)
-    return jsonify({"resolved": resolved})
+    decision = data.get("approved") is True
+    return jsonify({"resolved": resolve_pending_approval(session_id, decision)})
 
 
 @app.route("/api/history", methods=["GET"])
@@ -124,6 +126,7 @@ def get_history():
         return jsonify({"error": "Missing X-Session-Id header"}), 400
     _, history = get_or_create_session(session_id)
     return jsonify({"history": history})
+
 
 @app.route("/api/cost-summary", methods=["GET"])
 def cost_summary():
@@ -153,18 +156,17 @@ def cost_summary():
 
     return jsonify({"tasks": summary, "grand_total": grand_total})
 
+
 if __name__ == "__main__":
-    # Ensure schema exists and is up to date on every startup — critical for a
-    # fresh production volume that's never had these run against it before.
+    # Make sure the schema exists and is current on every startup
     init_db()
     migrate_risk_tier()
     migrate_approval_tracking()
 
-    env = os.getenv("ANVIL_ENV", "development")
-
-    if env == "production":
+    port = int(os.getenv("PORT", 5000))
+    if os.getenv("ANVIL_ENV", "production") == "production":
         from waitress import serve
         print("Starting ANVIL API in production mode (waitress)...")
-        serve(app, host="0.0.0.0", port=int(os.getenv("PORT", 5000)), threads=8)
+        serve(app, host="0.0.0.0", port=port, threads=8)
     else:
-        app.run(port=5000, debug=True, threaded=True)
+        app.run(port=port, debug=False, threaded=True)

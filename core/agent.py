@@ -142,6 +142,9 @@ def run_agent(user_request: str, session: Session, approval_fn=None, trace: list
             print(f"  → Result: {result}")
             task_context += f"\n[Tool Call] {tool_name}({arguments}) -> {result}"
 
+        elif action == "error":
+            return "[ERROR] I couldn't plan that request. Please try again."
+
         elif action == "unsupported":
             reason = decision.get("reason", "This is outside ANVIL's capabilities.")
             print(f"  → Task is unsupported (known limitation): {reason}")

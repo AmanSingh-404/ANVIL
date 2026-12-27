@@ -62,6 +62,9 @@ to forge a new tool or find another way to accomplish the same action — a
 denial means the user does not want this action performed right now, not
 that a better tool is needed.
 
+CRITICAL RULE: Never compute exact results yourself (hashing, encoding, counting,
+reordering or transforming text). Use a matching tool, or choose "no_tool_fits".
+
 Respond ONLY with valid JSON in exactly this shape, nothing else:
 
 For answering directly:
@@ -91,30 +94,28 @@ User request: {user_request}
 
 Decide your next action. Respond with JSON only."""
 
-    try:
-        response = client.chat.completions.create(
-            model="openai/gpt-oss-20b",
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0,
-        )
-        raw = response.choices[0].message.content.strip()
-        usage = response.usage
-    except Exception as e:
-        return {"action": "no_tool_fits", "reason": f"Planner API call failed: {str(e)}"}
+    usage = {"prompt_tokens": 0, "completion_tokens": 0}
+    valid = ("answer", "call_tool", "no_tool_fits", "unsupported")
 
-    # Strip markdown code fences if the model adds them despite instructions
-    if raw.startswith("```"):
-        raw = raw.strip("`")
-        if raw.startswith("json"):
-            raw = raw[4:]
-        raw = raw.strip()
+    for attempt in range(2):
+        try:
+            response = client.chat.completions.create(
+                model="openai/gpt-oss-20b",
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0,
+                response_format={"type": "json_object"},
+            )
+            usage["prompt_tokens"] += response.usage.prompt_tokens
+            usage["completion_tokens"] += response.usage.completion_tokens
+            result = json.loads(response.choices[0].message.content or "")
+            if isinstance(result, dict) and result.get("action") in valid:
+                result["_usage"] = usage
+                return result
+            print("  Planner returned an unexpected shape.")
+        except Exception as e:
+            print(f"  Planner attempt {attempt + 1} failed: {e}")
 
-    try:
-        result = json.loads(raw)
-    except json.JSONDecodeError:
-        result = {"action": "no_tool_fits", "reason": f"Planner returned invalid JSON: {raw}"}
-    result["_usage"] = {"prompt_tokens": usage.prompt_tokens, "completion_tokens": usage.completion_tokens}
-    return result
+    return {"action": "error", "_usage": usage}

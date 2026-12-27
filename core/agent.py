@@ -55,6 +55,7 @@ def run_agent(user_request: str, session: Session, approval_fn=None, trace: list
     tools_available = get_tool_descriptions(task_description=user_request)
     task_context = ""  # scoped to this single task's tool-call trace
     executed_calls = {}  # (tool_name, sorted args json) -> result, prevents duplicate execution
+    forged = False
 
     for iteration in range(MAX_ITERATIONS):
         relevant_lessons = query_relevant_lessons(user_request)
@@ -152,6 +153,8 @@ def run_agent(user_request: str, session: Session, approval_fn=None, trace: list
 
         elif action == "no_tool_fits":
             reason = decision.get("reason", "Unknown capability gap.")
+            if forged:
+                return "[FORGE_FAILED] I built a tool, but it didn't fit this request."
             print(f"  → No existing tool fits. Reason: {reason}")
             print(f"  → Attempting to forge a new tool...")
 
@@ -170,7 +173,10 @@ def run_agent(user_request: str, session: Session, approval_fn=None, trace: list
                 print(f"  Critic verdict: {forge_result.get('critic_verdict')}")
                 print(f"  Risk tier: {forge_result.get('risk_tier')}")
                 print(f"  === END ===\n")
-                return "[FORGE_SUCCESS] Tool tested, critic-reviewed, and registered for reuse."
+                forged = True
+                tools_available = get_tool_descriptions(task_description=user_request)
+                task_context += f"\n[System] New tool '{forge_result.get('tool_name')}' was created for this request. Call it now."
+                continue
             else:
                 return f"[FORGE_FAILED] Could not create a tool for this task. Reason: {forge_result.get('error')}"
 

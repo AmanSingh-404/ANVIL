@@ -85,10 +85,8 @@ def add_new_version(name: str, description: str, input_schema: dict, code: str,
     with an incremented version number. Old versions are kept, never deleted.
     """
     with get_connection() as conn:
-        old = conn.execute(
-            "SELECT version FROM tools WHERE name = %s AND status = 'approved'", (name,)
-        ).fetchone()
-        new_version = (old["version"] + 1) if old else 1
+        old = conn.execute("SELECT MAX(version) AS version FROM tools WHERE name = %s", (name,)).fetchone()
+        new_version = (old["version"] or 0) + 1
 
         conn.execute("UPDATE tools SET status = 'deprecated' WHERE name = %s AND status = 'approved'", (name,))
 

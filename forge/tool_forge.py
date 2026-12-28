@@ -10,6 +10,7 @@ from registry.registry import add_tool
 from critic.critic import review_code
 from registry.vector_store import upsert_tool_embedding
 from registry.registry import add_new_version, get_tool_by_name
+from registry.gate import check_candidate, save_tests
 
 load_dotenv()
 
@@ -222,6 +223,7 @@ def forge_tool(task_description: str, reason: str, max_attempts: int = 2, auto_r
                     risk_tier=risk_tier,
                 )
                 upsert_tool_embedding(tool_name, description)
+                save_tests(tool_name, test_cases)
             result = {
                 "success": True,
                 "generated_code": generated_code,
@@ -312,37 +314,36 @@ print("ALL_PASSED" if all_passed else "SOME_FAILED")
 
 
 def reforge_tool(tool_name: str) -> dict:
-    """
-    Re-forges an existing tool that has crossed the failure threshold,
-    using its original description as the task and its real failure
-    history as context for what to fix.
-    """
+    """Re-forges a failing tool. The new version ships only if it passes the gate."""
     existing = get_tool_by_name(tool_name)
     if not existing:
         return {"success": False, "error": f"Tool '{tool_name}' not found for re-forging."}
 
-    task_description = existing["description"]
     reason = (
-        f"This tool (v{existing['version']}) has a high real-world failure rate "
-        f"({existing['failure_count']} failures out of "
-        f"{existing['success_count'] + existing['failure_count']} calls) and needs improvement."
+        f"This tool (v{existing['version']}) failed {existing['failure_count']} of "
+        f"{existing['success_count'] + existing['failure_count']} calls and needs improvement. "
+        f"Keep the same input names: {existing['input_schema']}"
     )
+    result = forge_tool(existing["description"], reason, auto_register=False)
+    if not result.get("success"):
+        return result
 
-    result = forge_tool(task_description, reason, auto_register=False)
+    _, description, input_schema, risk_tier = _extract_tool_metadata(
+        result["generated_code"], result["class_name"]
+    )
+    passed, note = check_candidate(tool_name, result["generated_code"], result["class_name"], input_schema)
+    if not passed:
+        return {"success": False, "error": f"Rejected by the promotion gate: {note}"}
 
-    if result.get("success"):
-        tool_name_new, description, input_schema, risk_tier = _extract_tool_metadata(
-            result["generated_code"], result["class_name"]
-        )
-        add_new_version(
-            name=tool_name,  # keep the SAME name so it's a version bump, not a new tool
-            description=description,
-            input_schema=input_schema,
-            code=result["generated_code"],
-            class_name=result["class_name"],
-            risk_tier=risk_tier,
-        )
-        upsert_tool_embedding(tool_name, description)
-        result["reforged_from_version"] = existing["version"]
-
+    add_new_version(
+        name=tool_name,
+        description=description,
+        input_schema=input_schema,
+        code=result["generated_code"],
+        class_name=result["class_name"],
+        risk_tier=risk_tier,
+    )
+    save_tests(tool_name, json.loads(existing["tests"]))
+    upsert_tool_embedding(tool_name, description)
+    result["new_version"] = get_tool_by_name(tool_name)["version"]
     return result

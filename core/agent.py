@@ -136,7 +136,7 @@ def run_agent(user_request: str, session: Session, approval_fn=None, trace: list
                     print(f"  → '{tool_name}' has crossed the failure threshold — attempting re-forge...")
                     reforge_result = reforge_tool(tool_name)
                     if reforge_result.get("success"):
-                        print(f"  → Re-forged '{tool_name}' to v{reforge_result.get('attempts')} — will be used next time it's called.")
+                        print(f"  → Re-forged '{tool_name}' to v{reforge_result.get('new_version')} — will be used next time it's called.")
                     else:
                         print(f"  → Re-forge attempt failed: {reforge_result.get('error')}")
 

@@ -5,6 +5,7 @@ from core.session import Session
 from forge.tool_forge import forge_tool
 from registry.registry import list_tools
 import json
+import re
 from registry.registry import get_tool_by_name
 from registry.registry import increment_approval_count, mark_auto_approved
 from core.approval import request_approval_cli, offer_graduation
@@ -46,12 +47,19 @@ def get_tool_descriptions(task_description: str = None, top_k: int = 5) -> list:
     return hardcoded + forged_subset
 
 
+FILE_CHANGE = re.compile(
+    r"\b(append|write|save|create|delete|remove|edit|rename|overwrite)\b"
+    r".{0,80}?(\b(file|folder|directory)\b|\b[\w-]+\.(txt|csv|json|md|log|py|html|css)\b)",
+    re.IGNORECASE | re.DOTALL,
+)
 
 def run_agent(user_request: str, session: Session, approval_fn=None, trace: list = None) -> str:
     if approval_fn is None:
         approval_fn = request_approval_cli
     if trace is None:
         trace = []
+    if FILE_CHANGE.search(user_request):
+        return "[UNSUPPORTED] ANVIL can't create, change or delete files yet: tools run in a temporary sandbox."
     tools_available = get_tool_descriptions(task_description=user_request)
     task_context = ""  # scoped to this single task's tool-call trace
     executed_calls = {}  # (tool_name, sorted args json) -> result, prevents duplicate execution
@@ -129,10 +137,11 @@ def run_agent(user_request: str, session: Session, approval_fn=None, trace: list
                 result = run_tool(stored_tool["code"], stored_tool["class_name"], arguments)
 
                 record_tool_outcome(tool_name, succeeded=result.get("success", False))
+                trace.append({"type": "tool_call", "tool": tool_name, "arguments": arguments, "result": result, "source": "forged"})
                 if result.get("success"):
                     executed_calls[call_key] = result
                 elif needs_reforge(tool_name):
-                    trace.append({"type": "tool_call", "tool": tool_name, "arguments": arguments, "result": result, "source": "forged"})
+                    # trace.append({"type": "tool_call", "tool": tool_name, "arguments": arguments, "result": result, "source": "forged"})
                     print(f"  → '{tool_name}' has crossed the failure threshold — attempting re-forge...")
                     reforge_result = reforge_tool(tool_name)
                     if reforge_result.get("success"):

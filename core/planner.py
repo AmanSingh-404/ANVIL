@@ -47,6 +47,11 @@ before considering "no_tool_fits":
      web scraping, checking if a site is up, stock prices, news, sports
      scores, anything else live) → action: "unsupported"
 
+4. FILES - forged tools run in a temporary sandbox that is deleted after each
+   run. Creating, writing, appending, editing or deleting files does not
+   persist, so never call or forge a tool for it.
+   → action: "unsupported"
+
 For "unsupported", give a reason naming the specific limitation. Do NOT
 attempt to forge for an "unsupported" task — it will always fail.
 

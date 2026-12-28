@@ -1,6 +1,6 @@
 import os
 import json
-from groq import Groq
+from groq import Groq, RateLimitError
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -115,6 +115,8 @@ Decide your next action. Respond with JSON only."""
                 result["_usage"] = usage
                 return result
             print("  Planner returned an unexpected shape.")
+        except RateLimitError:
+            raise
         except Exception as e:
             print(f"  Planner attempt {attempt + 1} failed: {e}")
 

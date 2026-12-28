@@ -171,6 +171,7 @@ dashboard/  Next.js frontend
 - Forge tests are model-written and shallow, and generated code could fake a pass.
 - Tools forged before the promotion gate have no saved tests, so they aren't replaced automatically.
 - Chat history is kept in memory and lost on restart.
+- Forged tools can't create, change or delete files, since each runs in a temporary sandbox. A keyword check refuses these requests, and unusual wording may get past it.
 
 ## Roadmap
 

@@ -1,0 +1,170 @@
+[
+  {
+    "id": "reverse_words_1",
+    "skill": "reverse_words",
+    "round": 1,
+    "prompt": "Reverse the order of words in: green tea tastes good",
+    "expected": "good tastes tea green"
+  },
+  {
+    "id": "caesar_1",
+    "skill": "caesar",
+    "round": 1,
+    "prompt": "Apply a Caesar cipher with shift 5 to: planet",
+    "expected": "uqfsjy"
+  },
+  {
+    "id": "sha256_1",
+    "skill": "sha256",
+    "round": 1,
+    "prompt": "Compute the SHA-256 hash of the text: render",
+    "expected": "887270d0cbc560af35f1326d55e9dbdc35ea2301c2cd26633fb6d4932deee268"
+  },
+  {
+    "id": "vowels_1",
+    "skill": "vowels",
+    "round": 1,
+    "prompt": "Count the vowels in: sandboxes keep servers safe",
+    "expected": "9"
+  },
+  {
+    "id": "base64_1",
+    "skill": "base64",
+    "round": 1,
+    "prompt": "Encode this text in Base64: hello world",
+    "expected": "aGVsbG8gd29ybGQ="
+  },
+  {
+    "id": "binary_1",
+    "skill": "binary",
+    "round": 1,
+    "prompt": "Convert the decimal number 1234 to binary",
+    "expected": "10011010010"
+  },
+  {
+    "id": "roman_1",
+    "skill": "roman",
+    "round": 1,
+    "prompt": "Convert the number 1987 to Roman numerals",
+    "expected": "MCMLXXXVII"
+  },
+  {
+    "id": "morse_1",
+    "skill": "morse",
+    "round": 1,
+    "prompt": "Convert to Morse code: code",
+    "expected": "-.-. --- -.. ."
+  },
+  {
+    "id": "digit_sum_1",
+    "skill": "digit_sum",
+    "round": 1,
+    "prompt": "Find the sum of the digits of 987654321987",
+    "expected": "69"
+  },
+  {
+    "id": "gcd_1",
+    "skill": "gcd",
+    "round": 1,
+    "prompt": "Find the greatest common divisor of 1071 and 462",
+    "expected": "21"
+  },
+  {
+    "id": "acronym_1",
+    "skill": "acronym",
+    "round": 1,
+    "prompt": "Make an uppercase acronym from the first letter of each word in: large language model",
+    "expected": "LLM"
+  },
+  {
+    "id": "days_between_1",
+    "skill": "days_between",
+    "round": 1,
+    "prompt": "How many days are there between 2026-01-15 and 2026-08-16?",
+    "expected": "213"
+  },
+  {
+    "id": "reverse_words_2",
+    "skill": "reverse_words",
+    "round": 2,
+    "prompt": "Reverse the order of words in: we ship code every friday",
+    "expected": "friday every code ship we"
+  },
+  {
+    "id": "caesar_2",
+    "skill": "caesar",
+    "round": 2,
+    "prompt": "Apply a Caesar cipher with shift 5 to: keyboard",
+    "expected": "pjdgtfwi"
+  },
+  {
+    "id": "sha256_2",
+    "skill": "sha256",
+    "round": 2,
+    "prompt": "Compute the SHA-256 hash of the text: daytona",
+    "expected": "ffad923c7afc100d1155fb4de849a025a9b725ffe7995bc33af8a091f60c5d68"
+  },
+  {
+    "id": "vowels_2",
+    "skill": "vowels",
+    "round": 2,
+    "prompt": "Count the vowels in: autonomous agents write their own tools",
+    "expected": "15"
+  },
+  {
+    "id": "base64_2",
+    "skill": "base64",
+    "round": 2,
+    "prompt": "Encode this text in Base64: open source",
+    "expected": "b3BlbiBzb3VyY2U="
+  },
+  {
+    "id": "binary_2",
+    "skill": "binary",
+    "round": 2,
+    "prompt": "Convert the decimal number 9876 to binary",
+    "expected": "10011010010100"
+  },
+  {
+    "id": "roman_2",
+    "skill": "roman",
+    "round": 2,
+    "prompt": "Convert the number 2444 to Roman numerals",
+    "expected": "MMCDXLIV"
+  },
+  {
+    "id": "morse_2",
+    "skill": "morse",
+    "round": 2,
+    "prompt": "Convert to Morse code: python",
+    "expected": ".--. -.-- - .... --- -."
+  },
+  {
+    "id": "digit_sum_2",
+    "skill": "digit_sum",
+    "round": 2,
+    "prompt": "Find the sum of the digits of 4083729156",
+    "expected": "45"
+  },
+  {
+    "id": "gcd_2",
+    "skill": "gcd",
+    "round": 2,
+    "prompt": "Find the greatest common divisor of 123456 and 7890",
+    "expected": "6"
+  },
+  {
+    "id": "acronym_2",
+    "skill": "acronym",
+    "round": 2,
+    "prompt": "Make an uppercase acronym from the first letter of each word in: very high speed integrated circuit",
+    "expected": "VHSIC"
+  },
+  {
+    "id": "days_between_2",
+    "skill": "days_between",
+    "round": 2,
+    "prompt": "How many days are there between 2025-03-01 and 2026-12-27?",
+    "expected": "666"
+  }
+]
